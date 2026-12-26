@@ -69,5 +69,7 @@ def run(source,target):
             print(solve(values[i:i+16]),file=out)
 
 if __name__=='__main__':
-    name=os.listdir('/input')[0]
-    run('/input/'+name,'/output/'+name[:-3]+'.out')
+    source=os.getenv('MAKEFUN_INPUT_DIR','/input')
+    target=os.getenv('MAKEFUN_OUTPUT_DIR','/output')
+    name=os.listdir(source)[0]
+    run(os.path.join(source,name),os.path.join(target,name[:-3]+'.out'))
