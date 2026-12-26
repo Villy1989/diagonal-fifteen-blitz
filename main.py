@@ -19,48 +19,60 @@ for delta in range(16):
         for t in range(15) for g,k in [info[t+1]]
         for h,l in [info[transpose[t]+1]]])
 
-def solve(board):
-    positions=[board.index(i+1) for i in range(15)]
-    reflected=[transpose[positions[transpose[i]]] for i in range(15)]
-    codes=[sum(p[t]<<(4*k) for k,t in enumerate(group))
-           for p in (positions,reflected) for group in groups]
-    a,b,c,d,e,f=[table[x] for table,x in zip(tables,codes)]
-    normal=a+b+c
-    mirror=d+e+f
-    blank=board.index(0)
-    def visit(i,prev,left,u,v):
-        if left==0:
-            return board==goal
-        left-=1
-        for j in moves[i][prev]:
-            tile=board[j]
-            g,x,h,y=updates[i^j][tile]
-            old=codes[g]
-            new=old^x
-            tab=tables[g]
-            r=u-tab[old]+tab[new]
-            if r>left: continue
-            other=codes[h]
-            changed=other^y
-            tab=tables[h]
-            s=v-tab[other]+tab[changed]
-            if s>left: continue
-            codes[g]=new
-            codes[h]=changed
-            board[i]=tile
-            board[j]=0
-            if visit(j,i,left,r,s): return True
-            board[j]=tile
-            board[i]=0
-            codes[g]=old
-            codes[h]=other
+def initial_state(board):
+    """Encode both orientations with the blank fixed at the goal corner under reflection."""
+    positions = [0] * 16
+    for cell, tile in enumerate(board):
+        positions[tile - 1] = cell
+    reflected = [transpose[positions[t]] for t in transpose]
+    codes = []
+    for orientation in (positions, reflected):
+        for group in groups:
+            packed = 0
+            for tile in reversed(group):
+                packed = (packed << 4) | orientation[tile]
+            codes.append(packed)
+    costs = [table[code] for table, code in zip(tables, codes)]
+    return positions[-1], codes, sum(costs[:3]), sum(costs[3:])
+
+def solve(values):
+    board = values.copy()
+    blank, codes, normal, mirror = initial_state(board)
+    def visit(i, prev, left, u, v, edges=moves, shifts=updates, db=tables):
+        # Zero total cost puts every numbered tile at its destination.
+        if not u:
+            return True
+        remaining = left - 1
+        for j in edges[i][prev]:
+            tile = board[j]
+            g, x, h, y = shifts[i ^ j][tile]
+            old = codes[g]
+            new = old ^ x
+            direct = db[g]
+            r = u + direct[new] - direct[old]
+            if r > remaining:
+                continue
+            other = codes[h]
+            changed = other ^ y
+            diagonal = db[h]
+            s = v + diagonal[changed] - diagonal[other]
+            if s > remaining:
+                continue
+            codes[g] = new
+            codes[h] = changed
+            # The blank's slot is never read. Its index travels in the call.
+            board[i] = tile
+            if visit(j, i, remaining, r, s):
+                return True
+            board[j] = tile
+            codes[g] = old
+            codes[h] = other
         return False
     bound=max(normal,mirror)
     while not visit(blank,16,bound,normal,mirror):
         bound+=2
     return bound
 
-goal=list(range(1,16))+[0]
 def run(source,target):
     with open(source) as stream:
         values=list(map(int,stream.read().split()))
